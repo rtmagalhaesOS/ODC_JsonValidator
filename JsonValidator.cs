@@ -22,32 +22,58 @@ namespace JsonValidator
 
             errors = ValidateJson(jsonSchemaString, jsonDocumentString);
         }
-
         static string ValidateJson(string jsonSchemaString, string jsonDocumentString)
         {
             string output = "";
             try
             {
                 JSchema schema = JSchema.Parse(jsonSchemaString);
-                JObject jsonDocument = JObject.Parse(jsonDocumentString);
+                jsonDocumentString = jsonDocumentString.Trim();
 
-                if (!jsonDocument.IsValid(schema, out IList<ValidationError> errors))
+                if (jsonDocumentString.StartsWith("["))
                 {
-                    foreach (var error in errors)
+                    // Validate the whole array against the schema
+                    JArray jsonArray = JArray.Parse(jsonDocumentString);
+                    if (!jsonArray.IsValid(schema, out IList<ValidationError> errors))
                     {
-                        if (error.LineNumber > 0 && error.LinePosition > 0)
+                        foreach (var error in errors)
                         {
-                            output += $"- {error.Message} Path: {error.Path} Line: {error.LineNumber}, Position: {error.LinePosition}";
+                            output += FormatError(error);
                         }
                     }
                 }
-                return output;
+                else if (jsonDocumentString.StartsWith("{"))
+                {
+                    JObject jsonObject = JObject.Parse(jsonDocumentString);
+                    if (!jsonObject.IsValid(schema, out IList<ValidationError> errors))
+                    {
+                        foreach (var error in errors)
+                        {
+                            output += FormatError(error);
+                        }
+                    }
+                }
+                else
+                {
+                    output += "- JSON input is neither object nor array.";
+                }
 
+                return output;
             }
             catch (Exception ex)
             {
-                output += $"- {ex.Message}";
-                return output;
+                return $"- Exception: {ex.Message}";
+            }
+        }
+        static string FormatError(ValidationError error)
+        {
+            if (error.LineNumber > 0 && error.LinePosition > 0)
+            {
+                return $"- {error.Message} Path: {error.Path} Line: {error.LineNumber}, Position: {error.LinePosition}\n";
+            }
+            else
+            {
+                return $"- {error.Message} Path: {error.Path}\n";
             }
         }
     }
