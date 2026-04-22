@@ -1,8 +1,8 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
+using System.Text;
 using Newtonsoft.Json.Linq;
 using Newtonsoft.Json.Schema;
-using System.Text;
-using System;
 
 namespace JsonValidator
 {
@@ -10,70 +10,84 @@ namespace JsonValidator
     {
         public void JsonValidate(byte[] jsonFile, byte[] jsonSchema, string licenseKey, out string errors)
         {
+            if (jsonFile == null || jsonFile.Length == 0)
+            {
+                errors = "- JSON file content cannot be null or empty.";
+                return;
+            }
+
+            if (jsonSchema == null || jsonSchema.Length == 0)
+            {
+                errors = "- JSON schema content cannot be null or empty.";
+                return;
+            }
+
             if (!string.IsNullOrEmpty(licenseKey))
             {
-                // replace with your license key
                 License.RegisterLicense(licenseKey);
             }
 
-            // Read the JSON Schema and JSON Document 
             string jsonSchemaString = Encoding.UTF8.GetString(jsonSchema);
             string jsonDocumentString = Encoding.UTF8.GetString(jsonFile);
 
             errors = ValidateJson(jsonSchemaString, jsonDocumentString);
         }
-        static string ValidateJson(string jsonSchemaString, string jsonDocumentString)
+
+        private static string ValidateJson(string jsonSchemaString, string jsonDocumentString)
         {
-            string output = "";
             try
             {
                 JSchema schema = JSchema.Parse(jsonSchemaString);
                 jsonDocumentString = jsonDocumentString.Trim();
 
+                IList<ValidationError> validationErrors;
+                bool isValid;
+
                 if (jsonDocumentString.StartsWith("["))
                 {
-                    // Validate the whole array against the schema
                     JArray jsonArray = JArray.Parse(jsonDocumentString);
-                    if (!jsonArray.IsValid(schema, out IList<ValidationError> errors))
-                    {
-                        foreach (var error in errors)
-                        {
-                            output += FormatError(error);
-                        }
-                    }
+                    isValid = jsonArray.IsValid(schema, out validationErrors);
                 }
                 else if (jsonDocumentString.StartsWith("{"))
                 {
                     JObject jsonObject = JObject.Parse(jsonDocumentString);
-                    if (!jsonObject.IsValid(schema, out IList<ValidationError> errors))
-                    {
-                        foreach (var error in errors)
-                        {
-                            output += FormatError(error);
-                        }
-                    }
+                    isValid = jsonObject.IsValid(schema, out validationErrors);
                 }
                 else
                 {
-                    output += "- JSON input is neither object nor array.";
+                    return "- JSON input is neither object nor array.";
                 }
 
-                return output;
+                if (isValid)
+                    return "";
+
+                var sb = new StringBuilder();
+                foreach (var error in validationErrors)
+                {
+                    FormatError(error, sb);
+                }
+                return sb.ToString();
             }
             catch (Exception ex)
             {
                 return $"- Exception: {ex.Message}";
             }
         }
-        static string FormatError(ValidationError error)
+
+        private static void FormatError(ValidationError error, StringBuilder sb)
         {
             if (error.LineNumber > 0 && error.LinePosition > 0)
             {
-                return $"- {error.Message} Path: {error.Path} Line: {error.LineNumber}, Position: {error.LinePosition}\n";
+                sb.Append($"- {error.Message} Path: {error.Path} Line: {error.LineNumber}, Position: {error.LinePosition}\n");
             }
             else
             {
-                return $"- {error.Message} Path: {error.Path}\n";
+                sb.Append($"- {error.Message} Path: {error.Path}\n");
+            }
+
+            foreach (var childError in error.ChildErrors)
+            {
+                FormatError(childError, sb);
             }
         }
     }
